@@ -1999,30 +1999,41 @@ static int rockchip_hdptx_phy_hdmi_probe(struct udevice *dev)
 static int rockchip_hdptx_phy_hdmi_bind(struct udevice *parent)
 {
 	struct udevice *child;
-	ofnode subnode;
+	ofnode clk_node;
 	char name[30], *str;
 	int id, ret;
+
+	clk_node = ofnode_find_subnode(parent->node, "clk-port");
+	if (!ofnode_valid(clk_node)) {
+		/* The PHY node may also be the clock provider. */
+		if (ofnode_read_u32_default(parent->node,
+					    "#clock-cells", ~0U) != 0) {
+			dev_err(parent, "no HDMI PHY clock provider node\n");
+			return -ENXIO;
+		}
+
+		clk_node = parent->node;
+	}
 
 	id = of_alias_get_id(ofnode_to_np(parent->node), "hdptxhdmi");
 	if (id < 0)
 		id = 0;
 
-	sprintf(name, "hdmiphypll_clk%d", id);
+	snprintf(name, sizeof(name), "hdmiphypll_clk%d", id);
+
 	str = strdup(name);
+	if (!str)
+		return -ENOMEM;
 
-	subnode = ofnode_find_subnode(parent->node, "clk-port");
-	if (!ofnode_valid(subnode)) {
-		free(str);
-		printf("%s: no subnode for %s\n", __func__, parent->name);
-		return -ENXIO;
-	}
-
-	ret = device_bind_driver_to_node(parent, "clk_hdptx", str, subnode, &child);
+	ret = device_bind_driver_to_node(parent, "clk_hdptx", str,
+					 clk_node, &child);
 	if (ret) {
 		free(str);
-		printf("%s: clk-port cannot bind its driver\n", __func__);
+		dev_err(parent, "failed to bind HDMI PHY clock: %d\n", ret);
 		return ret;
 	}
+
+	device_set_name_alloced(child);
 
 	return 0;
 }
