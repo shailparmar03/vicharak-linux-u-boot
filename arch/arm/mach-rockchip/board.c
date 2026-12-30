@@ -1137,11 +1137,13 @@ int board_rng_seed(struct abuf *buf)
 
 	if (uclass_get_device(UCLASS_RNG, 0, &dev) || !dev) {
 	        printf("No RNG device\n");
+	        free(data);
 	        return -ENODEV;
 	}
 
 	if (dm_rng_read(dev, data, len)) {
 	        printf("Reading RNG failed\n");
+	        free(data);
 	        return -EIO;
 	}
 
